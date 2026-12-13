@@ -49,7 +49,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
-        LinearLayout p=new LinearLayout(this);p.setOrientation(1);p.setPadding(dp(24),dp(32),dp(24),dp(24));p.setBackgroundColor(BG);scroll.addView(p);setContentView(scroll);
+        LinearLayout p=new LinearLayout(this);p.setOrientation(LinearLayout.VERTICAL);p.setPadding(dp(24),dp(32),dp(24),dp(24));p.setBackgroundColor(BG);scroll.addView(p);setContentView(scroll);
         text(p,"NEXUS  /  NATIVE UTILITIES",12,PURPLE,true,0);
         text(p,"Chat Float",36,FG,true,12);
         text(p,"Janela nativa. Zero navegador.",18,FG,false,5);
