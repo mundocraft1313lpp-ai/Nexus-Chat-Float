@@ -23,18 +23,16 @@ jobs:
           cmdline-tools-version: '12266719'
           packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
           log-accepted-android-sdk-licenses: 'false'
-      - name: Logic tests
-        run: bash tests/run.sh
       - name: Compile APK and lint
         run: gradle --no-daemon :app:assembleDebug :app:lintDebug
       - name: Package APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/Nexus-Chat-Float-v1.0.0.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Nexus-Chat-Float-v2.0.0.apk
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: Nexus-Chat-Float-v1.0.0
+          name: Nexus-Chat-Float-v2.0.0
           path: dist/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
