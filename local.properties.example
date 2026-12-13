@@ -1,0 +1,2 @@
+# Optional only for local Android SDK installations. CI does not need this file.
+# sdk.dir=/path/to/android-sdk
