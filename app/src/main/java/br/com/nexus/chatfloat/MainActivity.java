@@ -2,14 +2,11 @@ package br.com.nexus.chatfloat;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ComponentName;
-import android.content.ServiceConnection;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
-import android.os.IBinder;
 import android.os.Handler;
 import android.os.Looper;
 import android.widget.*;
@@ -19,32 +16,18 @@ public final class MainActivity extends Activity {
     private static final int BG=0xFF101116, FG=0xFFF5F3FA, MUTED=0xFFB8B4C5, PURPLE=0xFFA78BFA;
     private TextView status, detail;
     private Button open, restart;
-    private boolean pending, busy, binding, destroyed, requestedRestart;
+    private boolean pending, busy, destroyed, requestedRestart;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Shizuku.OnBinderReceivedListener received=()->runOnUiThread(this::refresh);
     private final Shizuku.OnBinderDeadListener dead=()->runOnUiThread(()->{if(busy)fail("Shizuku foi desconectado.");refresh();});
     private final Shizuku.OnRequestPermissionResultListener permission=(code,result)->runOnUiThread(()->{
         if(code!=77||destroyed)return;
         boolean wasPending=pending;pending=false;
-        if(result==PackageManager.PERMISSION_GRANTED&&wasPending)bind(requestedRestart);
+        if(result==PackageManager.PERMISSION_GRANTED&&wasPending)launch(requestedRestart);
         else refresh();
     });
-    private Shizuku.UserServiceArgs args;
-    private final Runnable timeout=()->fail("Tempo limite do Shizuku. Confira se está ativo e autorizado.");
-    private final ServiceConnection connection=new ServiceConnection(){
-        @Override public void onServiceConnected(ComponentName name,IBinder binder){
-            if(destroyed||!busy)return;
-            ILauncher service=ILauncher.Stub.asInterface(binder);
-            boolean re=requestedRestart;
-            new Thread(()->{
-                String result;
-                try{result=service.launch(re);}catch(Exception e){result="ERRO: "+e.getMessage();}
-                final String message=result;
-                runOnUiThread(()->complete(message));
-            },"nexus-launch").start();
-        }
-        @Override public void onServiceDisconnected(ComponentName name){if(busy)fail("Serviço do Shizuku desconectado.");}
-    };
+    private DirectLauncher active;
+    private final Runnable timeout=()->fail("Tempo limite do comando. Confira Shizuku e tente novamente.");
     private int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
@@ -60,9 +43,8 @@ public final class MainActivity extends Activity {
         button(p,"Abrir Shizuku",false,8).setOnClickListener(v->{Intent i=getPackageManager().getLaunchIntentForPackage("moe.shizuku.privileged.api");if(i!=null)startActivity(i);else Toast.makeText(this,"Instale e inicie o Shizuku.",Toast.LENGTH_LONG).show();});
         detail=text(p,"",13,MUTED,false,16);
         text(p,"MODO DE JANELA",12,PURPLE,true,22);
-        text(p,"Usa o suporte freeform e o redimensionamento do Android. Essas duas opções globais são ativadas ao abrir. A MIUI controla a posição, os gestos e a multitarefa. Nenhum serviço permanente do Nexus ou WebView.",14,MUTED,false,8);
-        text(p,"NEXUS CHAT FLOAT  •  2.0.0",11,MUTED,true,26);
-        args=new Shizuku.UserServiceArgs(new ComponentName(this,NativeLauncher.class)).processNameSuffix("launcher").daemon(false).version(2);
+        text(p,"Usa o suporte freeform e o redimensionamento do Android. Essas duas opções globais são ativadas ao abrir. A MIUI controla a posição, os gestos e a multitarefa. Sem WebView ou serviço auxiliar persistente. O resultado do comando aparece abaixo.",14,MUTED,false,8);
+        text(p,"NEXUS CHAT FLOAT  •  2.0.1",11,MUTED,true,26);
         Shizuku.addBinderReceivedListenerSticky(received);
         Shizuku.addBinderDeadListener(dead);
         Shizuku.addRequestPermissionResultListener(permission);
@@ -84,28 +66,34 @@ public final class MainActivity extends Activity {
         try{
             if(Shizuku.getUid()!=2000){detail.setText("Use o Shizuku iniciado via ADB (sem root).");return;}
             requestedRestart=re;
-            if(Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED){bind(re);return;}
+            if(Shizuku.checkSelfPermission()==PackageManager.PERMISSION_GRANTED){launch(re);return;}
             if(Shizuku.shouldShowRequestPermissionRationale()){detail.setText("Autorize o Nexus na lista de aplicativos do Shizuku.");return;}
             pending=true;refresh();Shizuku.requestPermission(77);
         }catch(Exception e){pending=false;fail(e.toString());}
     }
-    private void bind(boolean re){
-        requestedRestart=re;busy=true;detail.setText("Solicitando janela nativa…");refresh();
-        try{binding=true;Shizuku.bindUserService(args,connection);handler.postDelayed(timeout,70000);}
-        catch(Exception e){fail(e.toString());}
+    private void launch(boolean re){
+        busy=true;detail.setText("Executando comando ADB pelo Shizuku…");refresh();
+        DirectLauncher job=new DirectLauncher();active=job;
+        handler.postDelayed(timeout,22000);
+        new Thread(()->{
+            String result=job.launch(re);
+            runOnUiThread(()->{
+                if(destroyed||active!=job)return;
+                active=null;handler.removeCallbacks(timeout);busy=false;refresh();
+                detail.setText(result);
+                if(result.startsWith("OK:")){
+                    Toast.makeText(this,"ChatGPT em janela livre confirmado.",Toast.LENGTH_SHORT).show();
+                }else if(result.startsWith("AVISO:")){
+                    Toast.makeText(this,"Use Reabrir se o ChatGPT continuar em tela cheia.",Toast.LENGTH_LONG).show();
+                }
+            });
+        },"nexus-direct-shell").start();
     }
     private void release(){
         handler.removeCallbacks(timeout);busy=false;
-        if(binding){binding=false;try{Shizuku.unbindUserService(args,connection,true);}catch(Exception ignored){}}
+        DirectLauncher job=active;active=null;
+        if(job!=null)job.cancel();
         refresh();
-    }
-    private void complete(String result){
-        if(destroyed||!busy)return;
-        release();detail.setText(result);
-        if(result.startsWith("OK:")){
-            Toast.makeText(this,"Janela solicitada. Se abrir em tela cheia, use Reabrir.",Toast.LENGTH_LONG).show();
-            finish();
-        }
     }
     private void fail(String error){if(destroyed)return;release();detail.setText(error);}
     @Override protected void onDestroy(){
